@@ -11,8 +11,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
@@ -47,6 +49,29 @@ internal fun rememberCouiMenuMotion(expanded: Boolean): CouiMenuMotion {
         }
     }
     return motion
+}
+
+/** 收起动画结束且 Popup 已从 composition 移除后通知宿主，不把初次关闭状态当成一次退场。 */
+@Composable
+internal fun CouiMenuDismissEffect(
+    expanded: Boolean,
+    visible: Boolean,
+    onDismissFinished: (() -> Unit)?,
+) {
+    val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded, visible) {
+        if (expanded || visible) {
+            wasVisible = true
+            return@LaunchedEffect
+        }
+        if (!wasVisible) return@LaunchedEffect
+        wasVisible = false
+        // visible = false 会让 CouiMenuPopup 在本次 apply 中移除 Popup；跨过这一帧后再回调，
+        // 宿主此时重建根主题不会与仍在测量的弹窗窗口争用同一布局树。
+        withFrameNanos { }
+        currentOnDismissFinished?.invoke()
+    }
 }
 
 internal class CouiMenuMotion(private val inspecting: Boolean) {

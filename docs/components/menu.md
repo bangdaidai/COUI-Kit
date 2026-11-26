@@ -20,6 +20,33 @@ Menu(
 
 `style` 默认使用 `CouiMenuDefaults.style()`，从当前 `CouiTheme`（或 M3 适配策略）解析配色与文字样式，详见[外观与预设](../guide/appearance.md)。**点击菜单项不会自动收起菜单**，需要在 `onItemClick` 中由宿主决定是否将 `expanded` 设为 `false`；点击外部或按系统返回键会触发 `onDismissRequest`。
 
+### 退场完成后提交
+
+`onDismissRequest` 只表示宿主收到了关闭请求，不代表 `Popup` 已移除。菜单有独立退场动画，需要切换根主题、替换整个 composition 或提交其他会立即重建布局的业务动作时，先在 `onItemClick` 中保存选中值并收起菜单，再通过可选的 `onDismissFinished` 提交：
+
+~~~kotlin
+var expanded by remember { mutableStateOf(false) }
+var pendingValue by remember { mutableStateOf<Int?>(null) }
+
+Menu(
+    expanded = expanded,
+    onDismissRequest = { expanded = false },
+    items = items,
+    onItemClick = { item ->
+        pendingValue = item.value
+        expanded = false
+    },
+    onDismissFinished = {
+        pendingValue?.let { value ->
+            pendingValue = null
+            onSelect(value)
+        }
+    },
+)
+~~~
+
+`onDismissFinished` 在收起动画结束、`Popup` 已从 composition 移除后的下一帧调用；点击外部、返回键与宿主主动收起都走同一完成路径。初次渲染的关闭状态不会触发该回调，动画进行中反向展开也不会提前触发。
+
 ### 触点锚点与同 `Box` 定位
 
 `Menu` 支持两种常见的锚点定位方式：

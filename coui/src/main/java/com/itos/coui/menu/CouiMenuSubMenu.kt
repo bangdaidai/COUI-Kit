@@ -162,6 +162,7 @@ internal fun <T> CouiMenuWithSubMenu(
     headerText: String?,
     headerTextAlign: TextAlign,
     themeTintEnabled: Boolean,
+    onDismissFinished: (() -> Unit)?,
 ) {
     val state = remember { SubMenuState<T>() }
     val mainScroll = rememberScrollState()
@@ -169,6 +170,7 @@ internal fun <T> CouiMenuWithSubMenu(
     val main = remember { CouiMenuPanel<T>(mainScroll) }
     val child = remember { CouiMenuPanel<T>(childScroll) }
     val motion = rememberCouiMenuMotion(expanded)
+    CouiMenuDismissEffect(expanded, motion.visible, onDismissFinished)
     val mainTouch = rememberCouiTouchMotion(expanded)
     val childTouch = rememberCouiTouchMotion(expanded)
     val density = LocalDensity.current

@@ -148,6 +148,7 @@ data class CouiMenuItem<T>(
  * @param headerText 顶部提示文本, 不参与选择或提交; null 或空字符串时不显示。
  * @param headerTextAlign 顶部提示文本的对齐方式。
  * @param themeTintEnabled 是否为采样材质叠加 Material 页面背景色的色相, 默认开启。
+ * @param onDismissFinished 收起动画结束且 Popup 移除后的回调; 初次关闭状态不会触发。
  */
 @Composable
 private fun <T> CouiMenuContent(
@@ -162,6 +163,7 @@ private fun <T> CouiMenuContent(
     headerText: String? = null,
     headerTextAlign: TextAlign = TextAlign.Center,
     themeTintEnabled: Boolean = true,
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     require(items.all { item -> item.children.all { it.children.isEmpty() } }) {
         "Menu 只支持两级菜单"
@@ -169,12 +171,13 @@ private fun <T> CouiMenuContent(
     if (items.any { it.children.isNotEmpty() }) {
         CouiMenuWithSubMenu(
             expanded, onDismissRequest, items, onItemClick, modifier, offset, properties,
-            anchor, headerText, headerTextAlign, themeTintEnabled,
+            anchor, headerText, headerTextAlign, themeTintEnabled, onDismissFinished,
         )
         return
     }
     val selection = remember { CouiMenuSelection() }
     val motion = rememberCouiMenuMotion(expanded)
+    CouiMenuDismissEffect(expanded, motion.visible, onDismissFinished)
     val touchMotion = rememberCouiTouchMotion(expanded)
     val menuShape = LocalCouiMenuStyle.current.shape
     val menuBackdrop = LocalCouiMenuBackdrop.current
@@ -779,7 +782,12 @@ private fun CouiMenuDivider() {
     )
 }
 
-/** 默认使用当前 COUI 主题；显式 style 优先。菜单独立管理窗口、输入和退场资源。 */
+/**
+ * 默认使用当前 COUI 主题；显式 style 优先。菜单独立管理窗口、输入和退场资源。
+ *
+ * @param onDismissFinished 收起动画结束且 Popup 已移除后回调，可用于提交会重建根 composition
+ * 的业务动作；点击外部、返回键与宿主主动收起走同一完成路径，初次关闭状态不触发。
+ */
 @Composable
 fun <T> Menu(
     modifier: Modifier = Modifier,
@@ -794,6 +802,7 @@ fun <T> Menu(
     headerText: String? = null,
     headerTextAlign: TextAlign = TextAlign.Center,
     onSpotlightDiagnostic: ((SpotlightDiagnostic) -> Unit)? = null,
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     CompositionLocalProvider(
         LocalCouiMenuStyle provides style,
@@ -802,6 +811,7 @@ fun <T> Menu(
         CouiMenuContent(
             expanded, onDismissRequest, items, onItemClick, modifier,
             offset, properties, anchor, headerText, headerTextAlign, style.themeTint.alpha > 0f,
+            onDismissFinished,
         )
     }
 }

@@ -11,10 +11,11 @@ COUI-Kit 处于早期预览阶段。本文记录公开 API、行为、接入和�
 
 - 新增 `CouiSheetActionButton`，正文内操作按钮与工具栏按钮共用材质、圆角与按压预选；`rememberCouiSheetToolbarStyle()` 同步开放给正文使用。
 - 同步上游 `0.0.1-alpha16`：接入 `Dialog` 自定义操作行、顶栏渐进模糊默认改用 Compose 实现、HCT 颜色增强与新增图标。
+- `Menu` 新增可选 `onDismissFinished`，在收起动画结束且 Popup 移除后通知宿主，便于安全提交会重建根 composition 的业务动作。[菜单](docs/components/menu.md#退场完成后提交)
 
 ### 升级说明
 
-- 现有调用无需修改。省略 `confirmAction` 是新增能力，三个操作齐全时的布局、配色与回调时机不变。
+- 现有调用无需修改。省略 `confirmAction` 是新增能力，三个操作齐全时的布局、配色与回调时机不变；`Menu` 省略 `onDismissFinished` 时保持原有行为。
 - 本 fork 的库模块仍以 API 26 为最低系统；上游新组件的平台门槛见[兼容要求](docs/guide/compatibility.md#效果门槛)。
 
 ## [0.0.1-alpha16] - 2026-11-23
