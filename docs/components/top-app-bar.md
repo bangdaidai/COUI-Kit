@@ -46,6 +46,26 @@ fun PageToolbarExample(
 - 如果在调用括号内按位置传入 `CollapsingTopAppBar` 的搜索槽或 `TopAppBarSurface` 的内容槽，改用 `searchBar = { … }`、`content = { … }` 或尾随 lambda。
 - **大标题顶栏**：普通大标题页面的滚动折叠装配见[折叠顶栏](collapsing-app-bar.md#普通大标题)。
 
+## 在顶栏外使用按钮
+
+要在页面右上角放置浮动按钮，可在 `Box` 中录制正文背景，再把同一个 `backdrop` 传给上层的按钮。背景色应不透明，页面内容、点击回调与图标由宿主提供。
+
+~~~kotlin
+val backdrop = rememberCouiBackdrop()
+Box(Modifier.fillMaxSize()) {
+    Box(Modifier.matchParentSize().couiBackdrop(backdrop).background(backgroundColor)) {
+        pageContent()
+    }
+    TopAppBarButton(
+        modifier = Modifier.align(Alignment.TopEnd),
+        onClick = onAction,
+        backdrop = backdrop,
+    ) { actionIcon() }
+}
+~~~
+
+省略 `backdrop` 时，按钮优先采样顶栏表面，在顶栏外读取 `ProvideCouiBackdrop` 或 COUI `Scaffold` 栏位提供的背景源。缺少背景源时会抛出 `IllegalStateException`。独立按钮上的拖动越过系统触摸阈值后由按钮接管。
+
 ## 自定义表面与最小按钮（`TopAppBarSurface`）
 
 需要完全自定义内部排版或装配顶栏搜索时，使用 `TopAppBarSurface` 配合 `TopAppBarButtonGroup` 和 `TopAppBarButton`（按钮要求 **API 34+**）：
@@ -179,6 +199,7 @@ fun ToolbarActionsGroupExample(
 | `TopAppBar` | `colors` | `CouiTopAppBarDefaults.colors(dark = dark)` | 配置背景遮罩、标题、导航及操作区颜色 |
 | `TopAppBar` | `windowInsets` | `CouiTopAppBarDefaults.windowInsets` | 默认消费顶部系统栏与屏幕缺口及横向安全区 |
 | `TopAppBarButton` | `renderer` | `remember { CouiFloatingRenderer.standalone() }` | 每个按钮需独立 `renderer`；如需捕获创建失败，可自行创建后传入 |
+| `TopAppBarButton` | `style` / `themeTint` | `CouiTopAppBarButtonDefaults.style()` / `Color.Unspecified` | `style()` 默认从 `CouiTheme.materialTintFor(dark)` 注入染色基准色（支持传 `themeTint` 覆盖）；按钮 `themeTint` 为 `Color.Unspecified` 时沿用 `style`，指定具体颜色时按库内固定强度覆盖染色（`Color.Transparent` 关闭） |
 | `TopAppBarButton` | `text` | `false` | `false` 为 `40.dp` 圆形图标按钮，`true` 为自适应宽度胶囊文字按钮 |
 | `TopAppBarActionVisibility` | `durationMillis` / `animateSize` | `280` / `true` | 控制淡化时长及是否伴随横向宽度收放动画 |
 
@@ -187,7 +208,7 @@ fun ToolbarActionsGroupExample(
 - **不要重复添加顶部安全区**：`TopAppBar` 与 `LargeTopAppBar` 已消费 `windowInsets` 指定的顶部与横向安全区，父级已消费部分会自动扣除；只有 `TopAppBarSurface` 需自行在内容上处理一次安全区。
 - **触摸拦截与延伸绘制边界**：顶栏的布局区域（包括空白处）会拦截发往下层正文的触摸事件；背景的 `bottomExtension` / `topExtension` 只扩展绘制区域，不会增大顶栏布局高度，也不会拦截布局之外正文的点击事件。
 - **背景源不能包含顶栏自身**：放在 COUI `Scaffold` 的 `topBar` 中时可省略 `backdrop`；在第三方容器中请用 `rememberCouiBackdrop()` 并在正文容器挂载 `.couiBackdrop(backdrop)`，不要把顶栏放在源节点内部，详见[背景采样](../effects/backdrop.md#顶栏接入)。
-- **ButtonGroup 必须位于顶栏作用域内**：`TopAppBarButton` 与 `TopAppBarButtonGroup` 会读取顶栏提供的内部作用域，不能脱离 `TopAppBar`、`LargeTopAppBar` 或 `TopAppBarSurface` 单独放置。
+- `TopAppBarButtonGroup` 使用顶栏的过渡浮层。在顶栏外排列多个独立按钮时可使用普通 `Row`。
 
 ## 源码与完整示例
 

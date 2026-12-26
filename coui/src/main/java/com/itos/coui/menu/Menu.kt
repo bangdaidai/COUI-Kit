@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -108,6 +110,7 @@ private val CouiMenuDividerThickness = 1.dp
 private val CouiMenuDividerGap = 5.dp
 private val CouiMenuDividerHeight = (CouiMenuDividerGap - CouiMenuItemStateVerticalInset) * 2f + CouiMenuDividerThickness
 private const val CouiMenuSelectedContainerAlpha = 0.12f
+private val LocalShowSelectionCheckmark = staticCompositionLocalOf { false }
 
 /**
  * COUI 菜单项数据。
@@ -489,14 +492,22 @@ internal fun CouiMenuPopup(
     val density = LocalDensity.current
     val hostView = LocalView.current
     val boundary = LocalCouiMenuVisibleBounds.current
-    val contentBounds: (() -> IntRect?)? = remember(boundary, hostView) {
-        boundary?.let { { it.boundsInWindow(hostView) } }
+    val editorButton = anchor?.editorButtonMarginPx != null
+    val contentBounds: (() -> IntRect?)? = remember(boundary, hostView, anchor) {
+        if (editorButton) {
+            {
+                val host = boundary?.boundsInWindow(hostView)
+                val editor = anchor?.visibleWindowBounds
+                if (host != null && editor != null) editor.intersect(host) else editor ?: host
+            }
+        } else boundary?.let { { it.boundsInWindow(hostView) } }
     }
     val contentSizeLimit = if (contentBounds != null) Modifier.layout { measurable, constraints ->
         val bounds = contentBounds()
+        val verticalMargin = if (editorButton) 0 else 48.dp.roundToPx()
         val menuConstraints = if (bounds == null) constraints else constraints.copy(
             maxWidth = constraints.constrainWidth(bounds.width.coerceAtLeast(0)),
-            maxHeight = constraints.constrainHeight((bounds.height - 48.dp.roundToPx()).coerceAtLeast(0)),
+            maxHeight = constraints.constrainHeight((bounds.height - verticalMargin).coerceAtLeast(0)),
         )
         val placeable = measurable.measure(menuConstraints)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
@@ -507,16 +518,17 @@ internal fun CouiMenuPopup(
         CouiMenuMotionPositionProvider(
             materialPositionProvider, motion,
             anchorPosition = { anchor?.positionInWindow },
-            visibleWindowBounds = { contentBounds?.invoke() ?: anchor?.visibleWindowBounds },
+            visibleWindowBounds = { anchor?.visibleWindowBounds },
             touchOffsetY = touchOffsetY,
             contentBounds = contentBounds,
+            editorButton = editorButton,
         )
     }
     val currentOnOutsideRequest by rememberUpdatedState(onOutsideRequest)
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        properties = properties.withMenuInput(expanded),
+        properties = properties.withMenuInput(expanded, editorButton),
     ) {
         Box(
             modifier = Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
@@ -635,8 +647,12 @@ private fun CouiMenuPressedIndicator(
 }
 
 /** 展开时保留调用方的输入配置; 收起动画保留窗口, 但立即释放触摸和焦点。 */
-private fun PopupProperties.withMenuInput(expanded: Boolean): PopupProperties {
+private fun PopupProperties.withMenuInput(expanded: Boolean, editorButton: Boolean): PopupProperties {
     var flags = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    if (expanded && editorButton && focusable) {
+        // 便签的更多菜单使用 INPUT_METHOD_NOT_NEEDED，并允许窗口外的事件继续分发。
+        flags = flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+    }
     if (!expanded || !focusable) {
         flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
     }
@@ -674,9 +690,11 @@ private fun <T> CouiMenuRow(
     val clickInteractionSource = remember { MutableInteractionSource() }
     val selectedColor = LocalCouiMenuStyle.current.colors.primary
     val onSurfaceColor = LocalCouiMenuStyle.current.colors.onSurface
+    val showSelectionCheckmark = LocalShowSelectionCheckmark.current
+    val highlightSelected = item.selected && !showSelectionCheckmark
     val textColor = when {
-        !item.enabled -> onSurfaceColor.copy(alpha = 0.38f)
-        item.selected -> selectedColor
+        !item.enabled -> onSurfaceColor.copy(alpha = CouiMenuDefaults.disabledContentAlpha)
+        highlightSelected -> selectedColor
         else -> onSurfaceColor
     }
     val rowModifier = Modifier
@@ -685,7 +703,7 @@ private fun <T> CouiMenuRow(
         .padding(horizontal = CouiMenuItemStateHorizontalInset, vertical = CouiMenuItemStateVerticalInset)
         .clip(LocalCouiMenuStyle.current.itemShape)
         .then(
-            if (item.selected) {
+            if (highlightSelected) {
                 Modifier.background(selectedColor.copy(alpha = CouiMenuSelectedContainerAlpha))
             } else {
                 Modifier
@@ -761,6 +779,19 @@ private fun <T> CouiMenuRow(
                     else -> 0.30f
                 }),
             )
+        } else if (showSelectionCheckmark && item.selected) {
+            Spacer(Modifier.width(8.dp))
+            // 原厂选择器只在启用时绘制勾，禁用的选中项仍保留行尾空间。
+            if (item.enabled) {
+                Icon(
+                    painter = painterResource(com.itos.coui.R.drawable.coui_menu_selection_checkmark),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = onSurfaceColor,
+                )
+            } else {
+                Spacer(Modifier.size(24.dp))
+            }
         }
     }
 }
@@ -784,6 +815,7 @@ private fun CouiMenuDivider() {
 
 /**
  * 默认使用当前 COUI 主题；显式 style 优先。菜单独立管理窗口、输入和退场资源。
+ * themeTint 覆盖材质染色基准色（强度由库统一控制，Color.Transparent 关闭染色）。
  *
  * @param onDismissFinished 收起动画结束且 Popup 已移除后回调，可用于提交会重建根 composition
  * 的业务动作；点击外部、返回键与宿主主动收起走同一完成路径，初次关闭状态不触发。
@@ -801,16 +833,44 @@ fun <T> Menu(
     anchor: CouiMenuAnchor? = null,
     headerText: String? = null,
     headerTextAlign: TextAlign = TextAlign.Center,
+    themeTint: Color = style.themeTint,
+    onSpotlightDiagnostic: ((SpotlightDiagnostic) -> Unit)? = null,
+) = Menu(
+    modifier = modifier, expanded = expanded, onDismissRequest = onDismissRequest,
+    items = items, onItemClick = onItemClick, showSelectionCheckmark = false, style = style,
+    offset = offset, properties = properties, anchor = anchor, headerText = headerText,
+    headerTextAlign = headerTextAlign, themeTint = themeTint, onSpotlightDiagnostic = onSpotlightDiagnostic,
+)
+
+/** showSelectionCheckmark 开启时，选中项使用行尾勾；带子菜单的父项优先显示展开图标。 */
+@Composable
+fun <T> Menu(
+    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    items: List<CouiMenuItem<T>>,
+    onItemClick: (CouiMenuItem<T>) -> Unit,
+    showSelectionCheckmark: Boolean,
+    style: CouiMenuStyle = CouiMenuDefaults.style(),
+    offset: DpOffset = DpOffset.Zero,
+    properties: PopupProperties = PopupProperties(focusable = true),
+    anchor: CouiMenuAnchor? = null,
+    headerText: String? = null,
+    headerTextAlign: TextAlign = TextAlign.Center,
+    themeTint: Color = style.themeTint,
     onSpotlightDiagnostic: ((SpotlightDiagnostic) -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
 ) {
+    val resolvedStyle = if (themeTint == style.themeTint) style else style.copy(themeTint = themeTint)
     CompositionLocalProvider(
-        LocalCouiMenuStyle provides style,
+        LocalCouiMenuStyle provides resolvedStyle,
+        LocalShowSelectionCheckmark provides showSelectionCheckmark,
         LocalCouiMenuDiagnostic provides onSpotlightDiagnostic,
     ) {
         CouiMenuContent(
             expanded, onDismissRequest, items, onItemClick, modifier,
-            offset, properties, anchor, headerText, headerTextAlign, style.themeTint.alpha > 0f,
+            offset, properties, anchor, headerText, headerTextAlign,
+            resolvedStyle.themeTint.isSpecified && resolvedStyle.themeTint.alpha > 0f,
             onDismissFinished,
         )
     }

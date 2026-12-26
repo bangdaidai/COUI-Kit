@@ -37,12 +37,15 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.backdrop.LocalCouiBackdrop
 import com.itos.coui.effect.CouiContour
 import com.itos.coui.effect.CouiContourStyle
 import com.itos.coui.effect.CouiFloatingRenderer
@@ -56,6 +59,7 @@ import com.itos.coui.motion.couiTouchMotion
 import com.itos.coui.motion.rememberCouiPressMotion
 import com.itos.coui.motion.rememberCouiTouchMotion
 
+/** 优先采样顶栏表面，顶栏外使用页面提供的背景源。两者均缺失时抛出 IllegalStateException。 */
 @RequiresApi(34)
 @Composable
 fun TopAppBarButton(
@@ -65,9 +69,33 @@ fun TopAppBarButton(
     text: Boolean = false,
     renderer: CouiFloatingRenderer = remember { CouiFloatingRenderer.standalone() },
     style: CouiToolbarStyle = CouiTopAppBarButtonDefaults.style(),
+    themeTint: Color = Color.Unspecified,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val backdrop = checkNotNull(LocalCouiToolbarBackdrop.current) { "顶栏按钮必须位于顶栏效果作用域内" }
+    val backdrop = checkNotNull(LocalCouiToolbarBackdrop.current ?: LocalCouiBackdrop.current) {
+        "顶栏按钮需要顶栏背景源、ProvideCouiBackdrop 或显式 backdrop"
+    }
+    TopAppBarButton(
+        modifier = modifier, onClick = onClick, enabled = enabled, text = text, backdrop = backdrop,
+        renderer = renderer, style = style, themeTint = themeTint, content = content,
+    )
+}
+
+/** 采样显式指定的 [backdrop]。背景源须覆盖按钮下方的不透明背景，并排除按钮自身。 */
+@RequiresApi(34)
+@Composable
+fun TopAppBarButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    text: Boolean = false,
+    backdrop: CouiBackdrop,
+    renderer: CouiFloatingRenderer = remember { CouiFloatingRenderer.standalone() },
+    style: CouiToolbarStyle = CouiTopAppBarButtonDefaults.style(),
+    themeTint: Color = Color.Unspecified,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val standalone = LocalCouiToolbarBackdrop.current == null
     val dark = style.dark
     val contour = style.contourGlowEnabled
     var boundsSize by remember { mutableStateOf(IntSize.Zero) }
@@ -79,7 +107,10 @@ fun TopAppBarButton(
         }
     }
     val shape = if (capsule) style.capsuleShape else style.circleShape
-    val material = remember(style, capsule) { style.material(capsule) }
+    val baseMaterial = remember(style, capsule) { style.material(capsule) }
+    val material = remember(baseMaterial, themeTint) {
+        if (themeTint.isSpecified) baseMaterial.copy(themeTint = themeTint) else baseMaterial
+    }
     val contourStyle = remember(style, capsule) { style.contourStyle?.invoke(capsule) }
     require(contourStyle != CouiContourStyle.Menu) { "顶栏 Drawable 轮廓不可使用菜单组合预设" }
     val drawableContour = remember(contour, contourStyle) {
@@ -165,7 +196,7 @@ fun TopAppBarButton(
                     scaleX = motion.scaleX.value + press.scale.value - 1f
                     scaleY = motion.scaleY.value + press.scale.value - 1f
                 }
-                .couiTouchMotion(motion, enabled)
+                .couiTouchMotion(motion, enabled, cancelOnConsumedMove = false, consumeDrag = standalone)
                 .couiPressMotion(press, enabled)
                 .then(lightInput)
                 .drawWithContent { contentLayer.record { this@drawWithContent.drawContent() } }

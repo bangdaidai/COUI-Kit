@@ -16,6 +16,7 @@ internal class CouiMenuPositionProvider(offset: DpOffset, density: Density) : Po
     private val offsetY = with(density) { offset.y.roundToPx() }
     private val horizontalMargin = with(density) { 8.dp.roundToPx() }
     private val verticalMargin = with(density) { 48.dp.roundToPx() }
+    private val editorAnchorGap = with(density) { 8.dp.toPx().toInt() }
 
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
         layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
@@ -52,6 +53,29 @@ internal class CouiMenuPositionProvider(offset: DpOffset, density: Density) : Po
 
         val horizontalOffset = if (layoutDirection == LayoutDirection.Rtl) -offsetX else offsetX
         return (touchX - menuWidth / 2 + horizontalOffset).coerceIn(minLeft, maxLeft)
+    }
+
+    fun calculateEditorButtonPosition(
+        anchor: IntRect,
+        frame: IntRect,
+        menu: IntSize,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): IntOffset {
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val baseX = if (menu.width > frame.width) frame.center.x - menu.width / 2
+            else (anchor.center.x - menu.width / 2).coerceIn(frame.left, frame.right - menu.width)
+        val maxX = (frame.right - menu.width).coerceAtLeast(frame.left)
+        val x = (baseX + if (rtl) -offsetX else offsetX).coerceIn(frame.left, maxX)
+        val below = maxOf(frame.top, anchor.bottom + editorAnchorGap)
+        val above = minOf(frame.bottom, anchor.top - editorAnchorGap) - menu.height
+        val baseY = when {
+            below + menu.height <= frame.bottom -> below
+            above >= frame.top -> above
+            else -> frame.top
+        }
+        val maxY = (frame.bottom - menu.height).coerceAtLeast(frame.top)
+        val y = (baseY + offsetY).coerceIn(frame.top, maxY)
+        return IntOffset(x, y)
     }
 
     private fun position(candidates: IntArray, offset: Int, size: Int, window: Int, margin: Int): Int {

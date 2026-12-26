@@ -2,6 +2,7 @@ package com.itos.coui.demo
 
 import com.itos.coui.icons.CouiIcons
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -10,9 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import com.itos.coui.scroll.couiVerticalScroll
 import com.itos.coui.scroll.CouiOverscrollEffect
@@ -33,13 +34,13 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.rememberCouiTextStyle
+import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.LargeTopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
 import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import android.os.Build
 
 import com.itos.coui.layout.*
@@ -69,9 +70,10 @@ internal fun DemoSettingsPage(
     val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         canScroll = { scrollState.maxValue > 0 })
     val localDensity = LocalDensity.current
-    // 弹窗持有输入时，后面的页面不为其键盘提前腾空背景。
-    val imePadding = if (LocalWindowInfo.current.isWindowFocused) Modifier.imePadding() else Modifier
-    Scaffold(modifier = modifier.fillMaxSize().then(imePadding)
+    // 使用 rememberCouiImeInsets 临时启用 adjustResize，避免与系统 ADJUST_PAN 双重上移并在菜单/弹窗夺焦时稳住占位。
+    val imeInsets = rememberCouiImeInsets()
+    Scaffold(modifier = modifier.fillMaxSize().background(colors.background)
+        .windowInsetsPadding(imeInsets)
         .nestedScroll(behavior.nestedScrollConnection),
         containerColor = colors.background,
         floatingActionButton = floatingAction,
@@ -84,7 +86,7 @@ internal fun DemoSettingsPage(
                             textStyle = rememberCouiTextStyle(CouiTextKind.TopBar), cursorColor = colors.accent,
                             material = { CouiTopAppBarButtonDefaults.systemMaterial(dark, it) },
                             shadow = { CouiTopAppBarButtonDefaults.shadow(dark, it, density, contour, alphaScale = 1f) },
-                        ).withDemoThemeTint()) {
+                        ), themeTint = CouiTheme.materialTintFor(dark)) {
                             Icon(CouiIcons.Filled.Back, backDescription, Modifier.size(24.dp))
                         }
                     } else Box(Modifier.size(48.dp).clip(CouiShape(24.dp, 2f))

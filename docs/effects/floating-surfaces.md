@@ -1,6 +1,6 @@
 # 浮动表面
 
-浮动表面接口用于在单一渲染链中组合**背景采样材质、普通 Mesh 投影、caustic 外光晕、轮廓内晕与前景内容**，并支持多主体按 Z 分组与互相融合。需要现成控件时，优先使用[顶栏按钮](../components/top-app-bar.md)、[底栏](../components/navigation-bar.md)、[FAB](../components/fab.md)与[搜索栏](../components/search-bar.md)。
+浮动表面接口用于在单一渲染链中组合**背景采样材质、普通 Mesh 投影、caustic 外光晕、轮廓内晕与前景内容**，并支持多主体按 Z 分组与互相融合。需要现成控件时，优先使用[顶栏按钮](../components/top-app-bar.md)、[底栏](../components/navigation-bar.md)、[悬浮操作栏](../components/floating-toolbar.md)、[FAB](../components/fab.md)与[搜索栏](../components/search-bar.md)。
 
 - **平台门槛**：全部接口要求 Android 14（**API 34**）及以上，并需要覆盖**不透明 SDR 页面**的 `CouiBackdrop` 背景源。
 - **公开入口**：
@@ -96,7 +96,7 @@ fun FloatingSurfaceSample(
 | `CouiFloatingSurface.cornerWeight` | 无量纲权重（默认 `1f`） | 圆角矩形建议使用 `>= 2f`（例如 `2.5f`），并让传入的 `shape` 使用相同的半径与权重 |
 | `CouiFloatingSurface.alpha` / `visible` | `0f..1f` / `Boolean` | 控制该主体的显示透明度与参与绘制状态 |
 | `CouiFloatingShadow` | 长度均使用 **px** | `lightZ == 0f` 时保留基于设备显示尺寸计算的默认光源高度；`smoothCorner = true` 对应底栏 `SmoothCapsule` 投影轮廓 |
-| `CouiFloatingMaterial` | 各字段以公开声明为准（`edgeWidthDp` 为 **dp**，`blurRadius`/`extension` 等为 **px**） | 固定预设应从所属组件 `Defaults` 获取（如 `CouiFabDefaults`、`CouiSearchBarDefaults`、`CouiNavigationBarDefaults`） |
+| `CouiFloatingMaterial` | 各字段以公开声明为准（`edgeWidthDp` 为 **dp**，`blurRadius`/`extension` 等为 **px**） | 固定预设应从所属组件 `Defaults` 获取（如 `CouiFabDefaults`、`CouiSearchBarDefaults`、`CouiNavigationBarDefaults`）；`themeTint` 为染色基准色，忽略外部 alpha 并采用库内统一固定强度（`Color.Transparent` 或 `Color.Unspecified` 关闭染色） |
 
 ### 合成模式与扩展绘制
 
@@ -107,7 +107,7 @@ fun FloatingSurfaceSample(
 ## 资源与错误
 
 - **状态更新与释放**：主题、轮廓、几何或位置变化后，更新当前节点传入的配置与 `surfaces()`；内部创建的 `shadowLayers`、`causticLayers`、`materialLayers` 与录制层随节点生命周期自动释放。
-- **平台门槛与构造失败**：`CouiFloatingRenderer` 在构造时即编译原生 `RuntimeShader`，不会在绘制时吞没错误。调用前须检查 **API 34+**。上方示例在 `remember` 中通过 `runCatching` 捕获构造异常，创建失败时交由宿主提供的 `errorContent` 显示替代 UI；不要在构造失败后继续创建并使用浮动表面。详见[资源与失败处理](backdrop.md#资源与失败处理)。
+- **平台门槛与构造失败**：调用前须检查 **API 34+**。`CouiFloatingRenderer` 首次构造时初始化该类型需要的着色程序，后续节点在同一进程内复用程序，各自持有投影缓存与图层。上方示例在 `remember` 中通过 `runCatching` 捕获构造异常，由宿主提供的 `errorContent` 显示替代 UI。详见[资源与失败处理](backdrop.md#资源与失败处理)。
 
 ## 公开入口
 
